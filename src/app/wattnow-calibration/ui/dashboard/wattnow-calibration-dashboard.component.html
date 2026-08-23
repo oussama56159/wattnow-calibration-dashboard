@@ -1,0 +1,204 @@
+<main class="shell">
+  <header class="topbar">
+    <section>
+      <p class="eyebrow">Wattnow calibration</p>
+      <h1>5-SN calibration bench</h1>
+    </section>
+
+    <div class="topbar-status">
+      <div class="sync-panel" [class.sync-panel--sticky]="brokerConnectionState() === 'Connecting'" [class.sync-panel--stale]="brokerConnectionState() !== 'Connected'">
+        <span class="status-dot"></span>
+        <div>
+          <strong>{{ brokerConnectionState() }}</strong>
+          <small>{{ selectedBroker().name }}</small>
+        </div>
+      </div>
+      <div class="sync-panel" [class.sync-panel--stale]="!allBaselinesCaptured()">
+        <span class="status-dot"></span>
+        <div>
+          <strong>{{ allBaselinesCaptured() ? 'Baseline ready' : 'Baseline locked' }}</strong>
+          <small>{{ devices().length }} active SNs</small>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <section class="control-strip">
+    <label class="field">
+      <span>Broker</span>
+      <select [ngModel]="selectedBrokerId()" (ngModelChange)="selectBroker($event)">
+        @for (broker of brokerProfiles; track broker.id) {
+          <option [value]="broker.id">{{ broker.name }}</option>
+        }
+      </select>
+    </label>
+
+    <div class="broker-actions">
+      <button type="button" class="button button--secondary" [disabled]="brokerConnectionState() === 'Connected' || brokerConnectionState() === 'Connecting'" (click)="connectBroker()">Connect</button>
+      <button type="button" class="button button--secondary" [disabled]="brokerConnectionState() === 'Disconnected'" (click)="disconnectBroker()">Disconnect</button>
+    </div>
+
+    @if (selectedBrokerNeedsCognitoLogin()) {
+      <label class="field">
+        <span>Cognito user</span>
+        <input type="text" [ngModel]="cognitoUsername()" (ngModelChange)="cognitoUsername.set($event); cognitoError.set('')" autocomplete="username" />
+      </label>
+      <label class="field">
+        <span>Cognito password</span>
+        <input type="password" [ngModel]="cognitoPassword()" (ngModelChange)="cognitoPassword.set($event); cognitoError.set('')" autocomplete="current-password" />
+      </label>
+    }
+
+    <label class="field">
+      <span>Add SN</span>
+      <input type="text" [ngModel]="snInput()" (ngModelChange)="snInput.set($event); snError.set('')" placeholder="sn-13-13325" />
+    </label>
+    <button type="button" class="button" (click)="addSerialNumber()">Add</button>
+    <button type="button" class="button button--secondary remove-all-button" [disabled]="!devices().length" (click)="clearAllSerialNumbers()">Remove all</button>
+
+    <div class="segmented-control" aria-label="CT group">
+      @for (group of ctGroups; track group) {
+        <button type="button" [class.segmented-control__button--active]="selectedDevice().ctGroup === group" [disabled]="anyCalibrationActive()" [title]="anyCalibrationActive() ? 'CT group cannot change while a command is in progress' : ''" (click)="selectCtGroup(group)">
+          {{ group }}
+        </button>
+      }
+    </div>
+
+    <label class="field">
+      <span>CT</span>
+      <select [ngModel]="selectedDevice().ctRatio" (ngModelChange)="selectCtRatio($event)" [disabled]="anyCalibrationActive()" [title]="anyCalibrationActive() ? 'CT cannot change while a command is in progress' : ''">
+        @for (ratio of ctRatios(); track ratio) {
+          <option [value]="ratio">{{ ratio }}</option>
+        }
+      </select>
+    </label>
+
+    <label class="field field--small">
+      <span>Interval</span>
+      <input type="number" min="1" max="300" [ngModel]="intervalInput()" (ngModelChange)="setSendingInterval($event)" [disabled]="brokerConnectionState() !== 'Connected'" />
+    </label>
+  </section>
+
+  @if (snError()) {
+    <div class="inline-error">{{ snError() }}</div>
+  }
+
+  @if (intervalError()) {
+    <div class="inline-error">{{ intervalError() }}</div>
+  }
+
+  @if (cognitoError()) {
+    <div class="inline-error">{{ cognitoError() }}</div>
+  }
+
+  <section class="command-strip" aria-label="Calibration controls">
+    @for (mode of availableCalibrationModes(); track mode) {
+      <button type="button" class="button" [disabled]="isCalibrationDisabled(mode)" [title]="calibrationDisabledReason(mode)" (click)="runCalibration(mode)">
+        {{ mode }}
+      </button>
+    }
+
+    <button type="button" class="button button--danger" [disabled]="brokerConnectionState() !== 'Connected' || anyCalibrationActive() || selectedDevice().connectionState === 'stale'" [title]="resetNvmDisabledReason()" (click)="resetNvm()">Reset NVM</button>
+
+    @if (selectedDevice().ctGroup !== '1000A CTs') {
+      <button type="button" class="button button--secondary" [class.button--relay-active]="isRelayButtonActive('ON')" [disabled]="brokerConnectionState() !== 'Connected'" (click)="setRelay('ON')">Relay ON</button>
+      <button type="button" class="button button--secondary" [class.button--relay-active]="isRelayButtonActive('OFF')" [disabled]="brokerConnectionState() !== 'Connected'" (click)="setRelay('OFF')">Relay OFF</button>
+    }
+
+    <button type="button" class="button button--secondary" (click)="saveData()">Save Data</button>
+    <button type="button" class="button button--secondary" (click)="saveLog()">Save Log</button>
+    <button type="button" class="button button--secondary" (click)="generateReport()">Report</button>
+    <button type="button" class="button button--danger" (click)="emergencyStop()">STOP</button>
+
+    @if (anyLocked()) {
+      <button type="button" class="button button--secondary" (click)="releaseAllLocks()">Release lock</button>
+    }
+  </section>
+
+  @if (blockBannerText(); as text) {
+    <div class="inline-block-reason" role="status">{{ text }}</div>
+  }
+
+  <section class="device-grid" aria-label="Five active serial numbers">
+    @for (device of devices().slice(0, 5); track device.sn) {
+      <article class="device-panel" [class.device-panel--selected]="selectedSn() === device.sn" [class.device-panel--alert]="deviceSafetyStatus(device) === 'blocked'" [class.device-panel--warning]="deviceSafetyStatus(device) === 'warning'" (click)="selectDevice(device.sn)">
+        <header class="device-panel__header">
+          <div class="device-panel__toolbar">
+            <div class="device-panel__title">
+              <span class="device-panel__indicator" [class.device-panel__indicator--alert]="deviceSafetyStatus(device) === 'blocked'" [class.device-panel__indicator--warning]="deviceSafetyStatus(device) === 'warning'"></span>
+              <div>
+                <strong>{{ device.sn }}</strong>
+                <small>{{ device.name }}</small>
+              </div>
+            </div>
+            <button type="button" class="device-panel__close" aria-label="Remove SN" title="Remove SN" (click)="$event.stopPropagation(); removeSerialNumber(device.sn)">X</button>
+          </div>
+          <div class="device-panel__badges">
+            <span class="device-panel__badge" [class.status-ready]="deviceSafetyStatus(device) === 'ready'" [class.status-warning]="deviceSafetyStatus(device) === 'warning'" [class.status-blocked]="deviceSafetyStatus(device) === 'blocked'">{{ safetyLabel(device) }}</span>
+            <span class="device-panel__badge device-panel__badge--calibration" [class.device-panel__badge--done]="device.calibrationState === 'complete'" [class.device-panel__badge--running]="device.calibrationState === 'running'">
+              {{ calibrationBadge(device) }}
+            </span>
+          </div>
+        </header>
+
+        <div class="device-panel__meta">
+          <div [title]="measurementMessage(device, 'rssi')"><span>RSSI</span><strong [class.value-blocked]="measurementStatus(device, 'rssi') === 'blocked'">{{ readingValue(device.rssi) }} {{ device.rssi.unit }}</strong></div>
+          <div><span>Freq</span><strong>{{ readingValue(device.frequency) }} {{ device.frequency.unit }}</strong></div>
+          <div><span>Mode</span><strong>{{ device.cosPhiMode }}</strong></div>
+          <div><span>Avg phi</span><strong>{{ device.cosPhiValue.toFixed(2) }}</strong></div>
+          <div><span>Diag</span><strong>{{ device.baselineCaptured ? 'Ready' : 'Locked' }}</strong></div>
+          <div [title]="stabilityTitle(device)"><span>Stable</span><strong>{{ stabilityLabel(device) }}</strong></div>
+          <div><span>Relay</span><strong>{{ device.ctGroup === '1000A CTs' ? 'N/A' : device.relayState }}</strong></div>
+          <div><span>Stage</span><strong>{{ device.commandStage }}</strong></div>
+        </div>
+
+        <div class="device-panel__warning" [class.warning-ready]="deviceSafetyStatus(device) === 'ready'" [class.warning-caution]="deviceSafetyStatus(device) === 'warning'">
+          {{ safetyReason(device) }}
+        </div>
+
+        <div class="telemetry-table-wrap">
+          <table class="telemetry-table">
+            <thead>
+              <tr>
+                <th>Value</th>
+                <th>A</th>
+                <th>B</th>
+                <th>C</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr [class.row-ready]="measurementStatus(device, 'current') === 'ready'" [class.row-warning]="measurementStatus(device, 'current') === 'warning'" [class.row-blocked]="measurementStatus(device, 'current') === 'blocked'" [title]="measurementMessage(device, 'current')"><td>Current</td>@for (phase of device.phases; track phase.phase) {<td>{{ readingValue(phase.current) }} {{ phase.current.unit }}</td>}</tr>
+              <tr [class.row-ready]="measurementStatus(device, 'voltage') === 'ready'" [class.row-warning]="measurementStatus(device, 'voltage') === 'warning'" [class.row-blocked]="measurementStatus(device, 'voltage') === 'blocked'" [title]="measurementMessage(device, 'voltage')"><td>Voltage</td>@for (phase of device.phases; track phase.phase) {<td>{{ readingValue(phase.voltage) }} {{ phase.voltage.unit }}</td>}</tr>
+              <tr [class.row-ready]="measurementStatus(device, 'activePower') === 'ready'" [class.row-warning]="measurementStatus(device, 'activePower') === 'warning'" [class.row-blocked]="measurementStatus(device, 'activePower') === 'blocked'" [title]="measurementMessage(device, 'activePower')"><td>Active P</td>@for (phase of device.phases; track phase.phase) {<td>{{ readingValue(phase.activePower) }} {{ phase.activePower.unit }}</td>}</tr>
+              <tr [class.row-ready]="measurementStatus(device, 'apparentPower') === 'ready'" [class.row-warning]="measurementStatus(device, 'apparentPower') === 'warning'" [class.row-blocked]="measurementStatus(device, 'apparentPower') === 'blocked'" [title]="measurementMessage(device, 'apparentPower')"><td>Apparent P</td>@for (phase of device.phases; track phase.phase) {<td>{{ readingValue(phase.apparentPower) }} {{ phase.apparentPower.unit }}</td>}</tr>
+              <tr [class.row-ready]="measurementStatus(device, 'reactivePower') === 'ready'" [class.row-warning]="measurementStatus(device, 'reactivePower') === 'warning'" [class.row-blocked]="measurementStatus(device, 'reactivePower') === 'blocked'" [title]="measurementMessage(device, 'reactivePower')"><td>Reactive P</td>@for (phase of device.phases; track phase.phase) {<td>{{ readingValue(phase.reactivePower) }} {{ phase.reactivePower.unit }}</td>}</tr>
+              <tr [class.row-ready]="measurementStatus(device, 'powerFactor') === 'ready'" [class.row-warning]="measurementStatus(device, 'powerFactor') === 'warning'" [class.row-blocked]="measurementStatus(device, 'powerFactor') === 'blocked'" [title]="measurementMessage(device, 'powerFactor')"><td>Phi</td>@for (phase of device.phases; track phase.phase) {<td>{{ readingValue(phase.powerFactor) }}</td>}</tr>
+            </tbody>
+          </table>
+        </div>
+
+        <footer class="device-panel__footer">
+          <span>{{ device.ctGroup }} / {{ device.ctRatio }}</span>
+          <span>{{ device.lastSeenAt | date: 'mediumTime' }}</span>
+        </footer>
+      </article>
+    }
+  </section>
+
+  <section class="command-log" aria-label="Command log">
+    <h2>Command log</h2>
+    @if (commandLog().length) {
+      <ol>
+        @for (event of commandLog(); track event.id) {
+          <li>
+            <time>{{ commandTime(event.createdAt) | date: 'mediumTime' }}</time>
+            <span class="command-log__sn">{{ event.sn }}</span>
+            <span>{{ event.label }}</span>
+          </li>
+        }
+      </ol>
+    } @else {
+      <p class="command-log__empty">No commands recorded yet.</p>
+    }
+  </section>
+</main>

@@ -1,0 +1,172 @@
+[
+  {
+    "id": "mqtt_broker",
+    "type": "mqtt-broker",
+    "name": "Local Broker Port 1883",
+    "broker": "localhost",
+    "port": "1883",
+    "clientid": "",
+    "autoConnect": true,
+    "usetls": false,
+    "protocolVersion": "4",
+    "keepalive": "60",
+    "cleansession": true,
+    "autoUnsubscribe": true,
+    "birthTopic": "",
+    "birthQos": "0",
+    "birthPayload": "",
+    "birthMsg": {},
+    "closeTopic": "",
+    "closeQos": "0",
+    "closePayload": "",
+    "closeMsg": {},
+    "willTopic": "",
+    "willQos": "0",
+    "willPayload": "",
+    "willMsg": {},
+    "userProps": "",
+    "sessionExpiry": ""
+  },
+  {
+    "id": "inject_diagade",
+    "type": "inject",
+    "name": "Send DiagAde Baseline",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "payload": "{\"Frame\":\"DiagAde\",\"serial\":\"sn-13-12345\",\"rssi\":-45,\"Avgain\":0,\"Bvgain\":0,\"Cvgain\":0,\"Aigain\":0,\"Bigain\":0,\"Cigain\":0,\"A_Phase_gain\":0,\"B_Phase_gain\":0,\"C_Phase_gain\":0,\"Apgain\":0,\"Bpgain\":0,\"Cpgain\":0,\"relay_status_d\":\"OFF\"}",
+    "payloadType": "json",
+    "x": 180,
+    "y": 100,
+    "wires": [
+      [
+        "mqtt_log"
+      ]
+    ]
+  },
+  {
+    "id": "mqtt_log",
+    "type": "mqtt out",
+    "name": "Publish to Log Topic",
+    "topic": "wattnow-v2/log/sn-13-12345",
+    "qos": "0",
+    "retain": "false",
+    "respTopic": "",
+    "contentType": "",
+    "userProps": "",
+    "correl": "",
+    "expiry": "",
+    "broker": "mqtt_broker",
+    "x": 450,
+    "y": 100,
+    "wires": []
+  },
+  {
+    "id": "inject_data",
+    "type": "inject",
+    "name": "Send Data Frame (every 1s)",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "1",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "payload": "{\"Frame\":\"Data\",\"serial\":\"sn-13-12345\",\"rssi\":-45,\"freq\":50.0,\"curA\":10.0,\"curB\":10.0,\"curC\":10.0,\"volA\":230.0,\"volB\":230.0,\"volC\":230.0,\"paA\":2300,\"paB\":2300,\"paC\":2300,\"pacA\":2300,\"pacB\":2300,\"pacC\":2300,\"preA\":0,\"preB\":0,\"preC\":0,\"phiA\":1.0,\"phiB\":1.0,\"phiC\":1.0,\"relay_status_d\":\"OFF\"}",
+    "payloadType": "json",
+    "x": 210,
+    "y": 180,
+    "wires": [
+      [
+        "mqtt_data"
+      ]
+    ]
+  },
+  {
+    "id": "mqtt_data",
+    "type": "mqtt out",
+    "name": "Publish to Data Topic",
+    "topic": "wattnow-v2/data/sn-13-12345",
+    "qos": "0",
+    "retain": "false",
+    "respTopic": "",
+    "contentType": "",
+    "userProps": "",
+    "correl": "",
+    "expiry": "",
+    "broker": "mqtt_broker",
+    "x": 470,
+    "y": 180,
+    "wires": []
+  },
+  {
+    "id": "function_random_data",
+    "type": "function",
+    "name": "Add Random Variations",
+    "func": "// Add slight random variations to make it more realistic\nconst data = msg.payload;\n\ndata.freq = 50.0 + (Math.random() - 0.5) * 0.02;\ndata.curA = 10.0 + (Math.random() - 0.5) * 0.01;\ndata.curB = 10.0 + (Math.random() - 0.5) * 0.01;\ndata.curC = 10.0 + (Math.random() - 0.5) * 0.01;\ndata.volA = 230.0 + (Math.random() - 0.5) * 0.05;\ndata.volB = 230.0 + (Math.random() - 0.5) * 0.05;\ndata.volC = 230.0 + (Math.random() - 0.5) * 0.05;\ndata.rssi = -45 + Math.floor(Math.random() * 10);\n\n// Recalculate power\ndata.paA = Math.round(data.volA * data.curA);\ndata.paB = Math.round(data.volB * data.curB);\ndata.paC = Math.round(data.volC * data.curC);\ndata.pacA = data.paA;\ndata.pacB = data.paB;\ndata.pacC = data.paC;\n\nmsg.payload = data;\nreturn msg;",
+    "outputs": 1,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 440,
+    "y": 260,
+    "wires": [
+      [
+        "mqtt_data"
+      ]
+    ]
+  },
+  {
+    "id": "inject_data_random",
+    "type": "inject",
+    "name": "Send Data with Variations (every 1s)",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "1",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "payload": "{\"Frame\":\"Data\",\"serial\":\"sn-13-12345\",\"rssi\":-45,\"freq\":50.0,\"curA\":10.0,\"curB\":10.0,\"curC\":10.0,\"volA\":230.0,\"volB\":230.0,\"volC\":230.0,\"paA\":2300,\"paB\":2300,\"paC\":2300,\"pacA\":2300,\"pacB\":2300,\"pacC\":2300,\"preA\":0,\"preB\":0,\"preC\":0,\"phiA\":1.0,\"phiB\":1.0,\"phiC\":1.0,\"relay_status_d\":\"OFF\"}",
+    "payloadType": "json",
+    "x": 230,
+    "y": 260,
+    "wires": [
+      [
+        "function_random_data"
+      ]
+    ]
+  },
+  {
+    "id": "comment_1",
+    "type": "comment",
+    "name": "Step 1: Click to send baseline (required first)",
+    "info": "",
+    "x": 220,
+    "y": 60,
+    "wires": []
+  },
+  {
+    "id": "comment_2",
+    "type": "comment",
+    "name": "Step 2: Choose one - Static data OR Realistic variations",
+    "info": "",
+    "x": 250,
+    "y": 140,
+    "wires": []
+  }
+]

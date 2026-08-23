@@ -1,0 +1,257 @@
+[
+  {
+    "id": "wattnow_sim_tab",
+    "type": "tab",
+    "label": "Wattnow SN simulator",
+    "disabled": false,
+    "info": "Simulates one Wattnow device SN for the Angular calibration dashboard. Dashboard must use Local lab broker ws://localhost:9001/mqtt while Node-RED connects to the same broker over MQTT TCP port 1883."
+  },
+  {
+    "id": "wattnow_sim_broker",
+    "type": "mqtt-broker",
+    "name": "Local MQTT broker :1883",
+    "broker": "localhost",
+    "port": "1883",
+    "clientid": "node-red-wattnow-sn-simulator",
+    "autoConnect": true,
+    "usetls": false,
+    "protocolVersion": "4",
+    "keepalive": "60",
+    "cleansession": true,
+    "autoUnsubscribe": true,
+    "birthTopic": "",
+    "birthQos": "0",
+    "birthPayload": "",
+    "birthMsg": {},
+    "closeTopic": "",
+    "closeQos": "0",
+    "closePayload": "",
+    "closeMsg": {},
+    "willTopic": "",
+    "willQos": "0",
+    "willPayload": "",
+    "willMsg": {},
+    "userProps": "",
+    "sessionExpiry": ""
+  },
+  {
+    "id": "sim_comment_setup",
+    "type": "comment",
+    "z": "wattnow_sim_tab",
+    "name": "Use SN sn-13-12345 in the dashboard. Click Validate Calibration; this flow replies with DiagAde.",
+    "info": "Topics used:\nwattnow-v2/data/sn-13-12345\nwattnow-v2/log/sn-13-12345\nwattnow-v2/cmd/sn-13-12345",
+    "x": 420,
+    "y": 40,
+    "wires": []
+  },
+  {
+    "id": "sim_tick_telemetry",
+    "type": "inject",
+    "z": "wattnow_sim_tab",
+    "name": "Telemetry every 1s",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "1",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "1",
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 150,
+    "y": 120,
+    "wires": [
+      [
+        "sim_build_telemetry"
+      ]
+    ]
+  },
+  {
+    "id": "sim_build_telemetry",
+    "type": "function",
+    "z": "wattnow_sim_tab",
+    "name": "Build stable Data frame",
+    "func": "const sn = 'sn-13-12345';\nconst relay = flow.get('relay') || 'OFF';\nconst phaseOnly = flow.get('phaseOnly') || false;\n\nfunction jitter(base, span, digits = 3) {\n    return Number((base + (Math.random() - 0.5) * span).toFixed(digits));\n}\n\nconst phi = phaseOnly ? jitter(0.5, 0.01, 3) : jitter(0.999, 0.001, 3);\nconst volA = jitter(230.0, 0.04, 2);\nconst volB = jitter(230.0, 0.04, 2);\nconst volC = jitter(230.0, 0.04, 2);\nconst curA = jitter(10.0, 0.015, 3);\nconst curB = jitter(10.0, 0.015, 3);\nconst curC = jitter(10.0, 0.015, 3);\n\nmsg.topic = `wattnow-v2/data/${sn}`;\nmsg.payload = {\n    Frame: 'Data',\n    serial: sn,\n    rssi: 18,\n    freq: jitter(50.0, 0.02, 3),\n    curA, curB, curC,\n    volA, volB, volC,\n    paA: phaseOnly ? Math.round(volA * curA * phi) : 2300,\n    paB: phaseOnly ? Math.round(volB * curB * phi) : 2300,\n    paC: phaseOnly ? Math.round(volC * curC * phi) : 2300,\n    pacA: phaseOnly ? Math.round(volA * curA) : 2300,\n    pacB: phaseOnly ? Math.round(volB * curB) : 2300,\n    pacC: phaseOnly ? Math.round(volC * curC) : 2300,\n    preA: 0.4,\n    preB: 0.2,\n    preC: 0.1,\n    phiA: phi,\n    phiB: phi,\n    phiC: phi,\n    relay_status_d: relay\n};\nreturn msg;",
+    "outputs": 1,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 400,
+    "y": 120,
+    "wires": [
+      [
+        "sim_mqtt_data_out"
+      ]
+    ]
+  },
+  {
+    "id": "sim_mqtt_data_out",
+    "type": "mqtt out",
+    "z": "wattnow_sim_tab",
+    "name": "Publish data topic",
+    "topic": "",
+    "qos": "0",
+    "retain": "false",
+    "respTopic": "",
+    "contentType": "application/json",
+    "userProps": "",
+    "correl": "",
+    "expiry": "",
+    "broker": "wattnow_sim_broker",
+    "x": 650,
+    "y": 120,
+    "wires": []
+  },
+  {
+    "id": "sim_cmd_in",
+    "type": "mqtt in",
+    "z": "wattnow_sim_tab",
+    "name": "Listen dashboard commands",
+    "topic": "wattnow-v2/cmd/sn-13-12345",
+    "qos": "0",
+    "datatype": "auto-detect",
+    "broker": "wattnow_sim_broker",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 170,
+    "y": 240,
+    "wires": [
+      [
+        "sim_handle_cmd"
+      ]
+    ]
+  },
+  {
+    "id": "sim_handle_cmd",
+    "type": "function",
+    "z": "wattnow_sim_tab",
+    "name": "Handle command and reply",
+    "func": "const sn = 'sn-13-12345';\nlet payload = msg.payload;\nif (typeof payload === 'string') {\n    try { payload = JSON.parse(payload); } catch (error) { payload = {}; }\n}\n\nnode.status({ fill: 'blue', shape: 'dot', text: JSON.stringify(payload) });\n\nif (payload.diag_mode_ade === 1) {\n    const logMsg = {\n        topic: `wattnow-v2/log/${sn}`,\n        payload: {\n            Frame: 'DiagAde',\n            serial: sn,\n            rssi: 18,\n            Avgain: 1000,\n            Bvgain: 1001,\n            Cvgain: 999,\n            Aigain: 2000,\n            Bigain: 2001,\n            Cigain: 1999,\n            A_Phase_gain: 10,\n            B_Phase_gain: 11,\n            C_Phase_gain: 9,\n            Apgain: 3000,\n            Bpgain: 3001,\n            Cpgain: 2999,\n            relay_status_d: flow.get('relay') || 'OFF'\n        }\n    };\n    return [logMsg, null, { payload }];\n}\n\nif (payload.SET_RELAY === 1) {\n    flow.set('relay', 'ON');\n}\n\nif (payload.SET_RELAY === 0) {\n    flow.set('relay', 'OFF');\n}\n\nif (payload.RESET_NVM_CALIBRATION_VALUES === 1) {\n    flow.set('relay', 'OFF');\n    flow.set('phaseOnly', false);\n}\n\nif (payload.CALIBRATION_PHASE_ENABLE === 1) {\n    flow.set('phaseOnly', true);\n}\n\nif (payload.CALIBRATION_VOLTAGE_ENABLE === 1 || payload.CALIBRATION_CURRENT_ENABLE === 1 || payload.CALIBRATION_POWER_ENABLE === 1) {\n    flow.set('phaseOnly', false);\n}\n\nconst ackMsg = {\n    topic: `wattnow-v2/data/${sn}`,\n    payload: {\n        Frame: 'Data',\n        serial: sn,\n        rssi: 18,\n        freq: 50.0,\n        curA: 10.0,\n        curB: 10.0,\n        curC: 10.0,\n        volA: 230.0,\n        volB: 230.0,\n        volC: 230.0,\n        paA: 2300,\n        paB: 2300,\n        paC: 2300,\n        pacA: 2300,\n        pacB: 2300,\n        pacC: 2300,\n        preA: 0.2,\n        preB: 0.2,\n        preC: 0.2,\n        phiA: flow.get('phaseOnly') ? 0.5 : 0.999,\n        phiB: flow.get('phaseOnly') ? 0.5 : 0.999,\n        phiC: flow.get('phaseOnly') ? 0.5 : 0.999,\n        relay_status_d: flow.get('relay') || 'OFF'\n    }\n};\n\nreturn [null, ackMsg, { payload }];",
+    "outputs": 3,
+    "noerr": 0,
+    "initialize": "flow.set('relay', flow.get('relay') || 'OFF');\nflow.set('phaseOnly', flow.get('phaseOnly') || false);",
+    "finalize": "",
+    "libs": [],
+    "x": 440,
+    "y": 240,
+    "wires": [
+      [
+        "sim_mqtt_log_out"
+      ],
+      [
+        "sim_mqtt_data_out"
+      ],
+      [
+        "sim_debug_cmd"
+      ]
+    ]
+  },
+  {
+    "id": "sim_mqtt_log_out",
+    "type": "mqtt out",
+    "z": "wattnow_sim_tab",
+    "name": "Publish log topic",
+    "topic": "",
+    "qos": "0",
+    "retain": "false",
+    "respTopic": "",
+    "contentType": "application/json",
+    "userProps": "",
+    "correl": "",
+    "expiry": "",
+    "broker": "wattnow_sim_broker",
+    "x": 690,
+    "y": 220,
+    "wires": []
+  },
+  {
+    "id": "sim_debug_cmd",
+    "type": "debug",
+    "z": "wattnow_sim_tab",
+    "name": "Received dashboard command",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 720,
+    "y": 280,
+    "wires": []
+  },
+  {
+    "id": "sim_manual_diag",
+    "type": "inject",
+    "z": "wattnow_sim_tab",
+    "name": "Manual DiagAde reply",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "payload": "{\"diag_mode_ade\":1}",
+    "payloadType": "json",
+    "x": 170,
+    "y": 320,
+    "wires": [
+      [
+        "sim_handle_cmd"
+      ]
+    ]
+  },
+  {
+    "id": "sim_phase_toggle",
+    "type": "inject",
+    "z": "wattnow_sim_tab",
+    "name": "Toggle phase-only mode",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "payload": "{}",
+    "payloadType": "json",
+    "x": 180,
+    "y": 380,
+    "wires": [
+      [
+        "sim_toggle_phase_fn"
+      ]
+    ]
+  },
+  {
+    "id": "sim_toggle_phase_fn",
+    "type": "function",
+    "z": "wattnow_sim_tab",
+    "name": "Switch phi normal/phase-only",
+    "func": "const next = !(flow.get('phaseOnly') || false);\nflow.set('phaseOnly', next);\nnode.status({ fill: next ? 'yellow' : 'green', shape: 'dot', text: next ? 'phase-only phi 0.5' : 'normal phi 0.999' });\nreturn null;",
+    "outputs": 1,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 460,
+    "y": 380,
+    "wires": [
+      []
+    ]
+  }
+]
