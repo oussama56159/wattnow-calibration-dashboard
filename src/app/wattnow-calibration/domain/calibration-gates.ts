@@ -80,8 +80,8 @@ export function calibrationBlockReason(mode: CalibrationMode, devices: DeviceSna
   }
 
   if (mode === 'Phase Calibration') {
-    if (!devices.every((device) => device.cosPhiMode === 'Normal' || device.cosPhiMode === 'Phase only')) {
-      return 'Phase calibration requires stable Normal or Phase-only mode detection';
+    if (!devices.every((device) => device.cosPhiMode === 'Phase only')) {
+      return 'Phase calibration requires Phase-only mode (cos phi ≈ 0.5) from phiA/B/C';
     }
   }
 

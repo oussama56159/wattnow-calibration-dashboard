@@ -134,7 +134,7 @@ Order matters and is enforced by the UI:
 1. **Add SNs** — validated against `sn-{13|14|17|18}-{number}` (max 10 digits), up to **5 active SNs**.
 2. **Validate Calibration** — sends `{diag_mode_ade: 1}` and waits for the `DiagAde` frame; captures the ADE gains baseline. Calibration buttons stay locked until the baseline arrives.
 3. **U/I Calibration** — requires Normal mode (cos phi ≥ 0.8).
-4. **Phase Calibration** — available in Phase-only mode (cos phi ≤ 0.6) or Normal.
+4. **Phase Calibration** — requires Phase-only mode (cos phi ≤ 0.6); disabled in Normal mode.
 5. **Power Calibration** — **gated**: requires U/I calibration done first, and Phase before Power where applicable.
 6. **Save Data** — exports captured telemetry (see below). Save Log and Report are stubs pending Wattnow's format decision.
 
@@ -267,7 +267,4 @@ Without a provider, the standalone default (`DashboardFieldsLoginProvider`) keep
 > role needs `iot:Connect` / `iot:Subscribe` / `iot:Receive` — same requirement as the
 > standalone AWS profile (see *Known errors & blockers*).
 
-## Security notes
 
-- Never commit certificates or private keys (`aws-certs/`, `*.pfx`, `*.pem`, `*.key` are gitignored).
-- Cognito pool/client IDs in config and probes are identifiers, not secrets — but avoid them in public repos if possible.
